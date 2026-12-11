@@ -1,0 +1,3623 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Check,
+  AlertTriangle,
+  X,
+  ArrowRight,
+  Copy,
+  Share2,
+  QrCode,
+  ShieldCheck,
+  Building2,
+  Lock,
+  Clock,
+  ExternalLink,
+  Plus,
+  FileText,
+  CreditCard,
+  Landmark,
+  Terminal,
+  Eye,
+  EyeOff,
+  Smartphone,
+  HelpCircle,
+  Search,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Send,
+  Download,
+  Users,
+  Settings,
+  Home,
+  Link as LinkIcon,
+  Layers,
+  Wallet,
+  Sparkles,
+  CheckCircle2,
+  Info,
+  AlertCircle,
+  Globe,
+  Menu,
+  Sliders
+} from 'lucide-react';
+
+// ============================================================================
+// DESIGN TOKENS & CONSTANTS (Strictly aligned to Gateway-Design.pdf V1)
+// ============================================================================
+const COLORS = {
+  navy: '#14243A',   // Primary headings, dark KPI panels, QR foreground, primary text
+  blue: '#2457A7',   // Primary action buttons
+  teal: '#0F766E',   // Network confirmation progress, verified badges
+  mint: '#63E6BE',   // STRICTLY reserved for settled/arrived money ('✓ Paid')
+  amber: '#8F5A0A',  // Action-required states ('! Short payment', '! Not yet paid')
+  red: '#C34444',    // Stopped / report states ('X Stopped for review', 'Report')
+};
+
+const FX_RATE = 1500; // 1 USDT = ₦1,500
+
+// Initial Transactions Data
+const INITIAL_PAYMENTS = [
+  {
+    id: '7K2Q',
+    customer: 'Grace',
+    origin: 'London, UK',
+    item: '2 Ankara gowns',
+    amountNgn: 50000,
+    feeNgn: 500,
+    netNgn: 49500,
+    usdtAmount: 33.34,
+    usdtReceived: 33.34,
+    network: 'TRC20',
+    coin: 'USDT',
+    status: 'paid_settled', // awaiting | seen | paid_settled | short | wrong_network | expired | not_opened
+    linkCode: 'pay.kayspay.com.ng/ada/7K2Q',
+    createdAt: '10 Dec, 13:51',
+    openedAt: '10 Dec, 13:58',
+    seenAt: '10 Dec, 14:02',
+    confirmedAt: '10 Dec, 14:05',
+    convertedAt: '10 Dec, 14:06',
+    paidAt: '10 Dec, 14:07',
+    bankName: '9PSB / Sample Bank, ending 6789',
+    txHash: '9f2c8b41d0e7...a81e',
+    reference: 'PAY-8Q2M1',
+    deliveryAddress: 'Lekki Phase 1, Lagos',
+    delivered: false,
+  },
+  {
+    id: '9M4P',
+    customer: 'Daniel',
+    origin: 'Toronto, Canada',
+    item: 'Fabric, 6 yards',
+    amountNgn: 84000,
+    feeNgn: 840,
+    netNgn: 83160,
+    usdtAmount: 56.00,
+    usdtReceived: 55.20,
+    network: 'TRC20',
+    coin: 'USDT',
+    status: 'short',
+    linkCode: 'pay.kayspay.com.ng/ada/9M4P',
+    createdAt: '10 Dec, 11:20',
+    openedAt: '10 Dec, 11:24',
+    seenAt: '10 Dec, 11:31',
+    confirmedAt: null,
+    convertedAt: null,
+    paidAt: null,
+    bankName: '9PSB / Sample Bank, ending 6789',
+    txHash: '4d19c02f7a11...c904',
+    reference: 'PAY-9M4P2',
+    deliveryAddress: 'Victoria Island, Lagos',
+    delivered: false,
+  },
+  {
+    id: '3R8L',
+    customer: 'Amara',
+    origin: 'Houston, USA',
+    item: 'Head wraps',
+    amountNgn: 18400,
+    feeNgn: 184,
+    netNgn: 18216,
+    usdtAmount: 12.27,
+    usdtReceived: 12.27,
+    network: 'BEP20',
+    coin: 'USDC',
+    status: 'paid_settled',
+    linkCode: 'pay.kayspay.com.ng/ada/3R8L',
+    createdAt: '10 Dec, 09:10',
+    openedAt: '10 Dec, 09:14',
+    seenAt: '10 Dec, 09:16',
+    confirmedAt: '10 Dec, 09:18',
+    convertedAt: '10 Dec, 09:19',
+    paidAt: '10 Dec, 09:20',
+    bankName: '9PSB / Sample Bank, ending 6789',
+    txHash: '7a88e31b2c09...f112',
+    reference: 'PAY-3R8L9',
+    deliveryAddress: 'Ikeja GRA, Lagos',
+    delivered: true,
+  },
+  {
+    id: '5W1N',
+    customer: 'Kofi',
+    origin: 'Accra, Ghana',
+    item: 'Custom jacket',
+    amountNgn: 60000,
+    feeNgn: 600,
+    netNgn: 59400,
+    usdtAmount: 40.00,
+    usdtReceived: 0,
+    network: 'TRC20',
+    coin: 'USDT',
+    status: 'not_opened',
+    linkCode: 'pay.kayspay.com.ng/ada/5W1N',
+    createdAt: '10 Dec, 08:45',
+    openedAt: null,
+    seenAt: null,
+    confirmedAt: null,
+    convertedAt: null,
+    paidAt: null,
+    bankName: '9PSB / Sample Bank, ending 6789',
+    txHash: '—',
+    reference: 'PAY-5W1N4',
+    deliveryAddress: 'Accra (DHL Express)',
+    delivered: false,
+  },
+];
+
+const INITIAL_INVOICES = [
+  {
+    id: 'INV-0042',
+    customerName: 'Kofi',
+    customerEmail: 'kofi@example.com',
+    customerLocation: 'Accra, Ghana',
+    issuedDate: '10 Dec 2026',
+    dueDate: '20 Dec 2026',
+    depositPercent: 50,
+    status: 'deposit_paid', // sent | opened | deposit_paid | balance_paid
+    openedAt: '10 Dec, 09:12',
+    depositPaidAt: '10 Dec, 09:40',
+    items: [
+      { name: 'Custom jacket', qty: 1, unitPrice: 60000 },
+      { name: 'Head wraps', qty: 4, unitPrice: 4600 },
+      { name: 'Delivery to Lagos', qty: 1, unitPrice: 6000 },
+    ],
+  },
+  {
+    id: 'INV-0041',
+    customerName: 'Zainab Events UK',
+    customerEmail: 'bookings@zainabevents.co.uk',
+    customerLocation: 'Manchester, UK',
+    issuedDate: '08 Dec 2026',
+    dueDate: '15 Dec 2026',
+    depositPercent: 50,
+    status: 'balance_paid',
+    openedAt: '08 Dec, 14:10',
+    depositPaidAt: '08 Dec, 14:25',
+    items: [
+      { name: 'Aso-ebi Bridal Set (12 guests)', qty: 1, unitPrice: 360000 },
+      { name: 'Express Air Cargo', qty: 1, unitPrice: 40000 },
+    ],
+  },
+];
+
+const SEVEN_DAY_CHART = [
+  { day: 'Fri', amount: 65000, heightPct: 38, isToday: false },
+  { day: 'Sat', amount: 118000, heightPct: 62, isToday: false },
+  { day: 'Sun', amount: 82000, heightPct: 48, isToday: false },
+  { day: 'Mon', amount: 44000, heightPct: 28, isToday: false },
+  { day: 'Tue', amount: 136000, heightPct: 72, isToday: false },
+  { day: 'Wed', amount: 102000, heightPct: 56, isToday: false },
+  { day: 'Today', amount: 212400, heightPct: 94, isToday: true },
+];
+
+// ============================================================================
+// UTILITY HELPERS & SHARED COMPONENTS
+// ============================================================================
+const formatNgn = (num) => {
+  return '₦' + Number(num || 0).toLocaleString('en-NG');
+};
+
+const formatUsdt = (num) => {
+  return Number(num || 0).toFixed(2);
+};
+
+// Accessible Status Pill (Strictly pairs icon/mark + text label, never color alone)
+function StatusBadge({ status, shortDiff = '0.80', context = 'seller' }) {
+  switch (status) {
+    case 'paid_settled':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tracking-tight"
+          style={{ backgroundColor: '#14243A', color: '#63E6BE' }}
+        >
+          <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+          <span>{context === 'staff' ? '✓ Paid, safe to deliver' : '✓ Paid, in your bank'}</span>
+        </span>
+      );
+    case 'seen':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          style={{ backgroundColor: '#E6F4F1', color: '#0F766E' }}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>! Seen on network — Not confirmed</span>
+        </span>
+      );
+    case 'short':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          style={{ backgroundColor: '#FEF3C7', color: '#8F5A0A' }}
+        >
+          <AlertTriangle className="w-3.5 h-3.5" />
+          <span>! Short by {shortDiff} USDT</span>
+        </span>
+      );
+    case 'wrong_network':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          style={{ backgroundColor: '#FEE2E2', color: '#C34444' }}
+        >
+          <X className="w-3.5 h-3.5 stroke-[2.5]" />
+          <span>X Wrong network — Under review</span>
+        </span>
+      );
+    case 'expired':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          style={{ backgroundColor: '#FEF3C7', color: '#8F5A0A' }}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>! Timer ended — Re-quote needed</span>
+        </span>
+      );
+    case 'awaiting':
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          style={{ backgroundColor: '#FEF3C7', color: '#8F5A0A' }}
+        >
+          <AlertCircle className="w-3.5 h-3.5" />
+          <span>! Not yet paid, do not deliver</span>
+        </span>
+      );
+    case 'not_opened':
+    default:
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600"
+        >
+          <span>Link not opened</span>
+        </span>
+      );
+  }
+}
+
+// Crisp Deterministic SVG QR Code
+function MockQrCode({ value = 'TQ7smp9aDdReSs0nLy4mockup8xYz21Q', size = 168 }) {
+  const cells = useMemo(() => {
+    const grid = 21;
+    const matrix = [];
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) {
+      hash = (hash << 5) - hash + value.charCodeAt(i);
+      hash |= 0;
+    }
+    for (let r = 0; r < grid; r++) {
+      const row = [];
+      for (let c = 0; c < grid; c++) {
+        // Finder patterns (top-left, top-right, bottom-left)
+        const inTL = r < 7 && c < 7;
+        const inTR = r < 7 && c >= grid - 7;
+        const inBL = r >= grid - 7 && c < 7;
+        if (inTL || inTR || inBL) {
+          const lr = inBL ? r - (grid - 7) : r;
+          const lc = inTR ? c - (grid - 7) : c;
+          const isBorder = lr === 0 || lr === 6 || lc === 0 || lc === 6;
+          const isCenter = lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4;
+          row.push(isBorder || isCenter);
+        } else {
+          const seed = Math.abs(Math.sin(hash + r * 31 + c * 17) * 10000);
+          row.push(Math.floor(seed) % 2 === 0);
+        }
+      }
+      matrix.push(row);
+    }
+    return matrix;
+  }, [value]);
+
+  const cellSize = size / 21;
+
+  return (
+    <div className="inline-flex p-3 bg-white rounded-2xl border border-slate-200 shadow-xs">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label="Payment QR Code">
+        {cells.map((row, r) =>
+          row.map((filled, c) =>
+            filled ? (
+              <rect
+                key={`${r}-${c}`}
+                x={c * cellSize}
+                y={r * cellSize}
+                width={cellSize}
+                height={cellSize}
+                fill="#14243A"
+                rx={1}
+              />
+            ) : null
+          )
+        )}
+      </svg>
+    </div>
+  );
+}
+
+// ============================================================================
+// MAIN APPLICATION COMPONENT
+// ============================================================================
+export default function App() {
+  // Active Top-Level View: 'seller' | 'checkout' | 'landing' | 'onboarding' | 'staff' | 'check_link'
+  const [activeView, setActiveView] = useState('seller');
+  // Sub-tab inside Seller App: 'home' | 'payments' | 'links' | 'invoices' | 'payouts' | 'team' | 'developers' | 'security' | 'help'
+  const [sellerTab, setSellerTab] = useState('home');
+
+  // Core Data State
+  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
+  const [activeOrderId, setActiveOrderId] = useState('7K2Q');
+  const [invoices, setInvoices] = useState(INITIAL_INVOICES);
+
+  // Drawers & Modals
+  const [showLinkModal, setShowLinkModal] = useState(false);
+  const [createdShareLink, setCreatedShareLink] = useState(null);
+  const [showWhatsAppPreview, setShowWhatsAppPreview] = useState(false);
+  const [selectedAuditPayment, setSelectedAuditPayment] = useState(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+
+  // Demo Simulator Bar State
+  const [simulatorCollapsed, setSimulatorCollapsed] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  // Active Order for Buyer Checkout & Simulator
+  const activeOrder = useMemo(
+    () => payments.find((p) => p.id === activeOrderId) || payments[0],
+    [payments, activeOrderId]
+  );
+
+  // Update active order state from Simulator or Buyer Checkout actions
+  const applySimulatorState = (simType) => {
+    if (simType === 'reset') {
+      setPayments(INITIAL_PAYMENTS);
+      setActiveOrderId('7K2Q');
+      showToast('Demo state reset to initial V1 defaults');
+      return;
+    }
+
+    setPayments((prev) =>
+      prev.map((p) => {
+        if (p.id !== activeOrder.id) return p;
+        switch (simType) {
+          case 'awaiting':
+            return { ...p, status: 'awaiting', usdtReceived: 0 };
+          case 'seen':
+            return {
+              ...p,
+              status: 'seen',
+              usdtReceived: p.usdtAmount,
+              seenAt: 'Just now',
+              confirmedAt: null,
+              paidAt: null,
+            };
+          case 'paid_settled':
+            return {
+              ...p,
+              status: 'paid_settled',
+              usdtReceived: p.usdtAmount,
+              seenAt: p.seenAt || '14:02',
+              confirmedAt: '14:05',
+              convertedAt: '14:06',
+              paidAt: 'Just now',
+            };
+          case 'short':
+            return {
+              ...p,
+              status: 'short',
+              usdtReceived: Number((p.usdtAmount - 0.8).toFixed(2)),
+            };
+          case 'wrong_network':
+            return {
+              ...p,
+              status: 'wrong_network',
+            };
+          case 'expired':
+            return {
+              ...p,
+              status: 'expired',
+            };
+          default:
+            return p;
+        }
+      })
+    );
+
+    const labels = {
+      awaiting: '1. Awaiting Payment',
+      seen: '2. Payment Seen (Unconfirmed)',
+      paid_settled: '3. Confirmed & Paid (Mint)',
+      short: '4. Short Payment (0.80 USDT short)',
+      wrong_network: '5. Wrong Network (ERC20)',
+      expired: '6. Timer Expired',
+    };
+    showToast(`Simulator: ${labels[simType] || simType}`);
+  };
+
+  // Create New Payment Link Handler
+  const handleCreatePaymentLink = ({ amountNgn, item, customer, linkType }) => {
+    const cleanAmt = Math.max(1000, Number(amountNgn) || 50000);
+    const feeNgn = Math.round(cleanAmt * 0.01);
+    const netNgn = cleanAmt - feeNgn;
+    const usdtAmount = Number((cleanAmt / FX_RATE).toFixed(2));
+    const randomCode =
+      Math.random().toString(36).substring(2, 4).toUpperCase() +
+      Math.floor(10 + Math.random() * 89);
+
+    const newPayment = {
+      id: randomCode,
+      customer: customer.trim() || 'Guest Buyer',
+      origin: 'International Buyer',
+      item: `${item.trim() || 'Order'} (${linkType})`,
+      amountNgn: cleanAmt,
+      feeNgn,
+      netNgn,
+      usdtAmount,
+      usdtReceived: 0,
+      network: 'TRC20',
+      coin: 'USDT',
+      status: 'awaiting',
+      linkCode: `pay.kayspay.com.ng/ada/${randomCode}`,
+      createdAt: 'Just now',
+      openedAt: 'Just now',
+      seenAt: null,
+      confirmedAt: null,
+      convertedAt: null,
+      paidAt: null,
+      bankName: '9PSB / Sample Bank, ending 6789',
+      txHash: 'Pending network deposit',
+      reference: `PAY-${randomCode}9`,
+      deliveryAddress: 'Lagos, Nigeria',
+      delivered: false,
+    };
+
+    setPayments((prev) => [newPayment, ...prev]);
+    setActiveOrderId(randomCode);
+    setCreatedShareLink(newPayment);
+    showToast(`Created payment link ${newPayment.linkCode}`);
+  };
+
+  return (
+    <div
+      className="min-h-screen flex flex-col pb-24"
+      style={{
+        fontFamily: "'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+        backgroundColor: '#F6F8FB',
+        color: COLORS.navy,
+      }}
+    >
+      {/* Google Font Loader */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+      `}</style>
+
+      {/* ==================================================================== */}
+      {/* TOP DEMO NAVIGATION & VIEW SWITCHER BAR                                */}
+      {/* ==================================================================== */}
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Brand Logo */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              onClick={() => setActiveView('landing')}
+              className="flex items-center gap-2.5 text-left group focus:outline-none"
+            >
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm tracking-tight shadow-xs"
+                style={{ backgroundColor: COLORS.navy, color: COLORS.mint }}
+              >
+                KP
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-base tracking-tight" style={{ color: COLORS.navy }}>
+                    KaysPay
+                  </span>
+                  <span className="text-[11px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                    Business
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 hidden sm:block">pay.kayspay.com.ng</p>
+              </div>
+            </button>
+          </div>
+
+          {/* Interactive View Switcher Pills */}
+          <nav className="flex items-center gap-1 overflow-x-auto py-1 no-scrollbar">
+            {[
+              { id: 'seller', label: 'Seller App', icon: Building2 },
+              { id: 'checkout', label: 'Buyer Checkout', icon: Smartphone },
+              { id: 'landing', label: 'Public Website', icon: Globe },
+              { id: 'onboarding', label: 'Seller Sign Up', icon: ShieldCheck },
+              { id: 'staff', label: 'Staff View', icon: Users },
+              { id: 'check_link', label: 'Check a Link', icon: Search },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveView(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                    isActive
+                      ? 'text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  style={isActive ? { backgroundColor: COLORS.navy } : {}}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Quick CTA */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => {
+                setActiveView('seller');
+                setCreatedShareLink(null);
+                setShowLinkModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-xs hover:opacity-95 transition"
+              style={{ backgroundColor: COLORS.blue }}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create payment link</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ==================================================================== */}
+      {/* TOAST NOTIFICATION                                                   */}
+      {/* ==================================================================== */}
+      {toastMessage && (
+        <div className="fixed top-20 right-4 z-50 animate-fade-in">
+          <div
+            className="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: COLORS.navy }}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: COLORS.mint }} />
+            <span>{toastMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* ACTIVE VIEW ROUTER                                                   */}
+      {/* ==================================================================== */}
+      <main className="flex-1">
+        {activeView === 'landing' && (
+          <PublicWebsiteView
+            activeOrder={activeOrder}
+            onStartSeller={() => {
+              setActiveView('seller');
+              setCreatedShareLink(null);
+              setShowLinkModal(true);
+            }}
+            onOpenCheckout={() => setActiveView('checkout')}
+            onOpenOnboarding={() => setActiveView('onboarding')}
+            onOpenCheckLink={() => setActiveView('check_link')}
+            onOpenDevelopers={() => {
+              setActiveView('seller');
+              setSellerTab('developers');
+            }}
+          />
+        )}
+
+        {activeView === 'onboarding' && (
+          <SellerOnboardingView
+            onComplete={() => {
+              setActiveView('seller');
+              setSellerTab('home');
+              showToast('Business verified! Welcome to KaysPay Business.');
+            }}
+          />
+        )}
+
+        {activeView === 'seller' && (
+          <SellerAppView
+            activeTab={sellerTab}
+            setActiveTab={setSellerTab}
+            payments={payments}
+            invoices={invoices}
+            setInvoices={setInvoices}
+            onOpenCreateLink={() => {
+              setCreatedShareLink(null);
+              setShowLinkModal(true);
+            }}
+            onSelectAuditPayment={(p) => setSelectedAuditPayment(p)}
+            onOpenBuyerCheckout={(orderId) => {
+              setActiveOrderId(orderId);
+              setActiveView('checkout');
+            }}
+            showToast={showToast}
+          />
+        )}
+
+        {activeView === 'checkout' && (
+          <BuyerCheckoutView
+            order={activeOrder}
+            allPayments={payments}
+            onSelectOrder={(id) => setActiveOrderId(id)}
+            onUpdateState={applySimulatorState}
+            onOpenReport={() => setShowReportModal(true)}
+            onBackToSeller={() => setActiveView('seller')}
+            showToast={showToast}
+          />
+        )}
+
+        {activeView === 'staff' && (
+          <SalesStaffView
+            payments={payments}
+            onMarkDelivered={(id) => {
+              setPayments((prev) =>
+                prev.map((p) => (p.id === id ? { ...p, delivered: true } : p))
+              );
+              showToast(`Order ${id} marked as delivered`);
+            }}
+          />
+        )}
+
+        {activeView === 'check_link' && (
+          <CheckLinkAndReportView
+            payments={payments}
+            onOpenReport={() => setShowReportModal(true)}
+            showToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* ==================================================================== */}
+      {/* CREATE PAYMENT LINK MODAL (<20 SECONDS FLOW)                         */}
+      {/* ==================================================================== */}
+      {showLinkModal && (
+        <CreatePaymentLinkModal
+          createdLink={createdShareLink}
+          onClose={() => {
+            setShowLinkModal(false);
+            setCreatedShareLink(null);
+          }}
+          onCreate={handleCreatePaymentLink}
+          onOpenWhatsApp={() => setShowWhatsAppPreview(true)}
+          onOpenCheckout={(id) => {
+            setShowLinkModal(false);
+            setActiveOrderId(id);
+            setActiveView('checkout');
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* SIMULATED WHATSAPP SHARE PREVIEW MODAL                               */}
+      {/* ==================================================================== */}
+      {showWhatsAppPreview && (
+        <WhatsAppShareModal
+          order={createdShareLink || activeOrder}
+          onClose={() => setShowWhatsAppPreview(false)}
+          onOpenLink={(id) => {
+            setShowWhatsAppPreview(false);
+            setShowLinkModal(false);
+            setActiveOrderId(id);
+            setActiveView('checkout');
+          }}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* ONE PAYMENT, FULLY EXPLAINED — AUDIT TRAIL DRAWER                    */}
+      {/* ==================================================================== */}
+      {selectedAuditPayment && (
+        <PaymentAuditDrawer
+          payment={selectedAuditPayment}
+          onClose={() => setSelectedAuditPayment(null)}
+          onOpenCheckout={(id) => {
+            setSelectedAuditPayment(null);
+            setActiveOrderId(id);
+            setActiveView('checkout');
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* REPORT THIS SELLER MODAL                                             */}
+      {/* ==================================================================== */}
+      {showReportModal && (
+        <ReportSellerModal
+          defaultOrderId={activeOrder.id}
+          onClose={() => setShowReportModal(false)}
+          onSubmit={(orderNum) => {
+            setShowReportModal(false);
+            showToast(`Report submitted for Order ${orderNum}. Payouts placed on review hold.`);
+          }}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* FLOATING DEMO SIMULATOR BAR (BOTTOM OF SCREEN)                       */}
+      {/* ==================================================================== */}
+      <div className="fixed bottom-0 inset-x-0 z-50 px-3 pb-3 pointer-events-none">
+        <div
+          className="max-w-6xl mx-auto rounded-2xl shadow-2xl border border-slate-700/80 pointer-events-auto overflow-hidden transition-all"
+          style={{ backgroundColor: COLORS.navy }}
+        >
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 border-b border-slate-700/70">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wider"
+                style={{ backgroundColor: COLORS.mint, color: COLORS.navy }}
+              >
+                <Sliders className="w-3 h-3" />
+                Demo Simulator
+              </span>
+              <span className="text-xs text-slate-300 hidden sm:inline">
+                Active Order:{' '}
+                <strong className="text-white tabular-nums">
+                  {activeOrder.id} ({activeOrder.customer} • {formatNgn(activeOrder.amountNgn)})
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => applySimulatorState('reset')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Reset Demo</span>
+              </button>
+              <button
+                onClick={() => setSimulatorCollapsed(!simulatorCollapsed)}
+                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
+                aria-label="Toggle Demo Simulator"
+              >
+                {simulatorCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {!simulatorCollapsed && (
+            <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 bg-[#0F1B2D]">
+              {[
+                { key: 'awaiting', label: '1. Awaiting Payment' },
+                { key: 'seen', label: '2. Payment Seen (Unconfirmed)' },
+                { key: 'paid_settled', label: '3. Confirmed & Paid (Mint)' },
+                { key: 'short', label: '4. Short Payment (32.54/33.34)' },
+                { key: 'wrong_network', label: '5. Wrong Network (ERC20)' },
+                { key: 'expired', label: '6. Timer Expired' },
+              ].map((btn) => {
+                const isCurrent = activeOrder.status === btn.key;
+                return (
+                  <button
+                    key={btn.key}
+                    onClick={() => applySimulatorState(btn.key)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      isCurrent
+                        ? 'ring-2 ring-white text-[#14243A] font-bold'
+                        : 'bg-slate-800/90 text-slate-200 hover:bg-slate-700'
+                    }`}
+                    style={
+                      isCurrent
+                        ? {
+                            backgroundColor:
+                              btn.key === 'paid_settled' ? COLORS.mint : '#FFFFFF',
+                          }
+                        : {}
+                    }
+                  >
+                    {btn.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 1. PUBLIC WEBSITE VIEW ('Landing')
+// ============================================================================
+function PublicWebsiteView({
+  activeOrder,
+  onStartSeller,
+  onOpenCheckout,
+  onOpenOnboarding,
+  onOpenCheckLink,
+  onOpenDevelopers,
+}) {
+  return (
+    <div className="bg-white">
+      {/* Sub-navigation bar */}
+      <div className="border-b border-slate-100 bg-slate-50/70">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-slate-600">
+          <div className="flex items-center gap-5">
+            <a href="#how-it-works" className="hover:text-slate-900">How it works</a>
+            <a href="#pricing" className="hover:text-slate-900">Pricing (1%)</a>
+            <button onClick={onOpenCheckLink} className="hover:text-slate-900">Check a link</button>
+            <button onClick={onOpenDevelopers} className="hover:text-slate-900">Developers</button>
+          </div>
+          <div className="flex items-center gap-3">
+            <button onClick={onOpenOnboarding} className="font-bold" style={{ color: COLORS.blue }}>
+              Create business account →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Hero Section */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-24">
+        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Copy */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+              <ShieldCheck className="w-4 h-4" style={{ color: COLORS.teal }} />
+              <span>Regulated rails • No P2P risk • Built for Nigerian businesses</span>
+            </div>
+
+            <h1
+              className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.08]"
+              style={{ color: COLORS.navy, letterSpacing: '-0.025em' }}
+            >
+              Your customer is in London. Your money is in your Nigerian bank.
+            </h1>
+
+            <p className="text-lg sm:text-xl text-slate-600 max-w-xl leading-relaxed">
+              Send one link. Your customer pays in digital dollars. You receive naira.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3.5 pt-2">
+              <button
+                onClick={onStartSeller}
+                className="px-6 py-3.5 rounded-xl text-base font-bold text-white shadow-sm hover:opacity-95 transition inline-flex items-center gap-2"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                <span>Create your first link</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={onOpenCheckout}
+                className="px-6 py-3.5 rounded-xl text-base font-bold border border-slate-300 bg-white hover:bg-slate-50 transition inline-flex items-center gap-2"
+                style={{ color: COLORS.navy }}
+              >
+                <span>See a sample payment</span>
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Works on weak data • Buyer needs no app and no account • Release goods only when we say Paid.
+            </p>
+          </div>
+
+          {/* Right Proof Card (Ada Fabrics Order 7K2Q) */}
+          <div className="lg:col-span-5">
+            <div
+              className="rounded-3xl p-6 sm:p-7 text-white shadow-xl border border-slate-800 space-y-5"
+              style={{ backgroundColor: COLORS.navy }}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
+                    Order 7K2Q • Two Ankara gowns
+                  </p>
+                  <h2 className="text-xl font-extrabold mt-0.5">Ada Fabrics</h2>
+                </div>
+                <span
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold"
+                  style={{ backgroundColor: COLORS.mint, color: COLORS.navy }}
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  Paid
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
+                <div>
+                  <p className="text-xs text-slate-400">Customer paid</p>
+                  <p className="text-xl font-extrabold tabular-nums mt-0.5">33.34 USDT</p>
+                  <p className="text-xs text-slate-400 mt-0.5">From London</p>
+                </div>
+                <div className="border-l border-slate-800 pl-3">
+                  <p className="text-xs text-slate-400">Sent to Ada&apos;s bank</p>
+                  <p className="text-xl font-extrabold tabular-nums mt-0.5" style={{ color: COLORS.mint }}>
+                    ₦49,500
+                  </p>
+                  <p className="text-xs text-slate-400 mt-0.5">Fee ₦500 (1%)</p>
+                </div>
+              </div>
+
+              {/* 4-Step Proof Trail */}
+              <div className="space-y-3 text-sm">
+                {[
+                  { title: 'Customer paid', sub: 'From London • TRC20 network', done: true },
+                  { title: 'Payment confirmed', sub: 'Checked on the network via Quidax', done: true },
+                  { title: 'Changed to naira', sub: 'Price fixed at checkout (₦1,500/$)', done: true },
+                  { title: 'Sent to bank', sub: 'Settled to 9PSB / Sample Bank', done: true },
+                ].map((step, idx) => (
+                  <div key={idx} className="flex items-start gap-3">
+                    <div
+                      className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                      style={{ backgroundColor: COLORS.teal }}
+                    >
+                      <Check className="w-3 h-3 text-white stroke-[3]" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-white leading-tight">{step.title}</p>
+                      <p className="text-xs text-slate-400">{step.sub}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How it works — Four steps. The seller never touches crypto. */}
+      <section id="how-it-works" className="py-16 bg-slate-50 border-y border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-10">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ color: COLORS.navy }}>
+              How it works. Four steps. The seller never touches crypto.
+            </h2>
+            <p className="text-slate-600 mt-2">
+              The promise to a seller: release goods only when we say <strong>Paid</strong>, and you will never be fooled by a screenshot.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              {
+                num: '1',
+                title: 'Seller creates a link',
+                desc: 'Amount in naira and what it is for. Share it in WhatsApp, TikTok, Instagram or email.',
+              },
+              {
+                num: '2',
+                title: 'Buyer pays',
+                desc: 'Opens the page, chooses the network and sends USDT or USDC. No account and no app.',
+              },
+              {
+                num: '3',
+                title: 'We confirm',
+                desc: 'Only money credited by Quidax counts. Screenshots and fake tokens do not.',
+              },
+              {
+                num: '4',
+                title: 'Seller gets naira',
+                desc: 'Changed at the fixed price and sent directly to the verified Nigerian bank account.',
+              },
+            ].map((item) => (
+              <div key={item.num} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
+                <div
+                  className="w-8 h-8 rounded-lg flex items-center justify-center font-extrabold text-sm text-white mb-4"
+                  style={{ backgroundColor: COLORS.blue }}
+                >
+                  {item.num}
+                </div>
+                <h3 className="font-bold text-lg mb-2" style={{ color: COLORS.navy }}>
+                  {item.title}
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Use Cases & Transparent 1% Pricing */}
+      <section id="pricing" className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+        <div className="grid md:grid-cols-4 gap-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <h3 className="font-bold text-base mb-2" style={{ color: COLORS.navy }}>
+              Sell to family abroad
+            </h3>
+            <p className="text-sm text-slate-600">
+              Cakes, gifts and food ordered from abroad, delivered in Nigeria.
+            </p>
+          </div>
+          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <h3 className="font-bold text-base mb-2" style={{ color: COLORS.navy }}>
+              Fashion and events
+            </h3>
+            <p className="text-sm text-slate-600">
+              Aso-ebi, wigs and event vendors paid directly from overseas.
+            </p>
+          </div>
+          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <h3 className="font-bold text-base mb-2" style={{ color: COLORS.navy }}>
+              Services and export
+            </h3>
+            <p className="text-sm text-slate-600">
+              Freelancers, agencies, schools and agents who send invoices.
+            </p>
+          </div>
+          <div
+            className="p-6 rounded-2xl text-white flex flex-col justify-between"
+            style={{ backgroundColor: COLORS.navy }}
+          >
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: COLORS.mint }}>
+                Simple Pricing
+              </span>
+              <p className="text-4xl font-extrabold mt-2 tabular-nums">1%</p>
+              <p className="text-sm text-slate-300 mt-2">
+                Per successful payment. No setup fee, no monthly fee, no chargebacks.
+              </p>
+            </div>
+            <button
+              onClick={onStartSeller}
+              className="mt-4 w-full py-2.5 rounded-xl text-sm font-bold text-[#14243A]"
+              style={{ backgroundColor: COLORS.mint }}
+            >
+              Start now
+            </button>
+          </div>
+        </div>
+
+        {/* Regulatory Disclosure Footer */}
+        <footer className="mt-14 pt-8 border-t border-slate-200 text-xs text-slate-500 space-y-2">
+          <p>
+            <strong>Regulatory Disclosure:</strong> Digital asset services by Quidax Technologies Limited, registered with the Securities and Exchange Commission, Nigeria. Banking and Naira settlement rails powered by 9 Payment Service Bank (9PSB).
+          </p>
+          <p>© 2026 KaysPay Technologies Ltd (kayspay.com.ng). All rights reserved.</p>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. SELLER ONBOARDING ('Onboarding' - 4-Step Verification Wizard)
+// ============================================================================
+function SellerOnboardingView({ onComplete }) {
+  const [step, setStep] = useState(1);
+  const [bizName, setBizName] = useState('Ada Fabrics');
+  const [phone, setPhone] = useState('0803 000 0000');
+  const [email, setEmail] = useState('ada@example.com');
+  const [category, setCategory] = useState('Fashion');
+  const [bvnOrNin, setBvnOrNin] = useState('22481904821');
+  const [cacNumber, setCacNumber] = useState('BN 3901284');
+  const [bankName, setBankName] = useState('9PSB / Sample Bank');
+  const [accountNum, setAccountNum] = useState('0123456789');
+  const [otp2fa, setOtp2fa] = useState('482910');
+
+  const steps = [
+    { num: 1, title: 'Account', sub: 'Phone and email verified' },
+    { num: 2, title: 'Identity', sub: 'Needed before real money' },
+    { num: 3, title: 'Bank', sub: 'The name must match' },
+    { num: 4, title: 'Security', sub: 'Required for the owner' },
+  ];
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+      <div className="mb-8">
+        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: COLORS.teal }}>
+          Seller Onboarding & KYB
+        </span>
+        <h1 className="text-2xl sm:text-3xl font-extrabold mt-1" style={{ color: COLORS.navy }}>
+          Open your KaysPay Business account
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Short steps. Live payments open only after the person and the bank account are checked.
+        </p>
+      </div>
+
+      {/* Progress Stepper */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-4 mb-8">
+        {steps.map((s) => {
+          const active = step === s.num;
+          const done = step > s.num;
+          return (
+            <button
+              key={s.num}
+              onClick={() => setStep(s.num)}
+              className={`p-3 rounded-xl border text-left transition ${
+                active
+                  ? 'bg-white border-[#2457A7] shadow-xs'
+                  : done
+                  ? 'bg-teal-50/60 border-teal-200'
+                  : 'bg-white/60 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <span
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] text-white"
+                  style={{ backgroundColor: done ? COLORS.teal : active ? COLORS.blue : '#94A3B8' }}
+                >
+                  {done ? '✓' : s.num}
+                </span>
+                <span style={{ color: COLORS.navy }}>{s.title}</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 hidden sm:block">{s.sub}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Step Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs">
+        {step === 1 && (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+              1. Create account
+            </h2>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Business name</label>
+              <input
+                type="text"
+                value={bizName}
+                onChange={(e) => setBizName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:border-[#2457A7]"
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Phone number</label>
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 flex items-center gap-2.5 text-xs font-semibold text-teal-900">
+              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: COLORS.teal }} />
+              <span>We sent a verification code to your phone and email. Both are verified.</span>
+            </div>
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setStep(2)}
+                className="px-6 py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Continue to Identity →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+              2. Verify your business
+            </h2>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">What do you sell?</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+              >
+                <option>Fashion & Apparel</option>
+                <option>Cakes, Gifts & Food Delivery</option>
+                <option>Digital Agency & Freelance Services</option>
+                <option>Events & Bridal Vendors</option>
+                <option>Import / Export Goods</option>
+              </select>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Your BVN or NIN (Verified via Prembly)
+                </label>
+                <input
+                  type="text"
+                  value={bvnOrNin}
+                  onChange={(e) => setBvnOrNin(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  CAC number, if registered
+                </label>
+                <input
+                  type="text"
+                  value={cacNumber}
+                  onChange={(e) => setCacNumber(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">Registered businesses get higher limits.</p>
+              </div>
+            </div>
+            <div className="pt-2 flex justify-between">
+              <button
+                onClick={() => setStep(1)}
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                ← Back
+              </button>
+              <button
+                onClick={() => setStep(3)}
+                className="px-6 py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Verify me & Continue →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+              3. Where we pay you
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Bank</label>
+                <select
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                >
+                  <option>9PSB / Sample Bank</option>
+                  <option>GTBank</option>
+                  <option>Access Bank</option>
+                  <option>Zenith Bank</option>
+                  <option>Moniepoint MFB</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Account number</label>
+                <input
+                  type="text"
+                  maxLength={10}
+                  value={accountNum}
+                  onChange={(e) => setAccountNum(e.target.value.replace(/\D/g, ''))}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold tabular-nums"
+                />
+              </div>
+            </div>
+
+            {/* Instant Name Match Check */}
+            {accountNum.length === 10 ? (
+              <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 space-y-1">
+                <p className="text-sm font-bold flex items-center gap-1.5" style={{ color: COLORS.teal }}>
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>Account name: {bizName.toUpperCase()}. It matches your business.</span>
+                </p>
+                <p className="text-xs text-slate-600 pl-5">
+                  Changing this bank account later automatically holds payouts for 24 hours to prevent account takeover.
+                </p>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold" style={{ color: COLORS.amber }}>
+                ! Enter a 10-digit Nigerian NUBAN account number to run instant name matching.
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-between">
+              <button
+                onClick={() => setStep(2)}
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                ← Back
+              </button>
+              <button
+                onClick={() => setStep(4)}
+                className="px-6 py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Save bank account →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+              4. Two step sign in
+            </h2>
+            <p className="text-sm text-slate-600">
+              Protect your money. Scan with an authenticator app (Google Authenticator or Authy). Required for the business owner.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <MockQrCode value="otpauth://totp/KaysPay:AdaFabrics" size={120} />
+              <div className="space-y-3 flex-1 w-full">
+                <p className="text-xs font-bold text-slate-700">Enter 6-digit authenticator code</p>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otp2fa}
+                  onChange={(e) => setOtp2fa(e.target.value)}
+                  className="w-44 px-4 py-2.5 rounded-xl border border-slate-300 text-lg font-extrabold tracking-widest tabular-nums text-center bg-white"
+                />
+                <p className="text-xs text-slate-500">
+                  Large payouts and bank edits require 2FA confirmation.
+                </p>
+              </div>
+            </div>
+            <div className="pt-2 flex justify-between">
+              <button
+                onClick={() => setStep(3)}
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                ← Back
+              </button>
+              <button
+                onClick={onComplete}
+                className="px-6 py-3 rounded-xl text-sm font-bold text-[#14243A] shadow-xs"
+                style={{ backgroundColor: COLORS.mint }}
+              >
+                ✓ Turn on & Open Dashboard
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. SELLER DASHBOARD & SUB-PAGES ('Seller App')
+// ============================================================================
+function SellerAppView({
+  activeTab,
+  setActiveTab,
+  payments,
+  invoices,
+  setInvoices,
+  onOpenCreateLink,
+  onSelectAuditPayment,
+  onOpenBuyerCheckout,
+  showToast,
+}) {
+  const navItems = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'links', label: 'Links', icon: LinkIcon },
+    { id: 'invoices', label: 'Invoices', icon: FileText },
+    { id: 'payouts', label: 'Payouts', icon: Landmark },
+    { id: 'team', label: 'Team', icon: Users },
+    { id: 'developers', label: 'Developers', icon: Terminal },
+    { id: 'security', label: 'Security', icon: ShieldCheck },
+    { id: 'help', label: 'Help', icon: HelpCircle },
+  ];
+
+  // Dynamic KPI Calculations synced with live payments state
+  const settledPayments = payments.filter((p) => p.status === 'paid_settled');
+  const seenPayments = payments.filter((p) => p.status === 'seen');
+  const attentionPayments = payments.filter(
+    (p) => p.status === 'short' || p.status === 'wrong_network' || p.status === 'expired'
+  );
+
+  const receivedTodayTotal = settledPayments.reduce((acc, p) => acc + p.amountNgn, 144000); // includes earlier daily volume
+  const onTheWayTotal = seenPayments.reduce((acc, p) => acc + p.netNgn, 49500);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        {/* Left Sidebar Navigation */}
+        <aside
+          className="lg:col-span-3 rounded-2xl p-3 text-white shadow-sm"
+          style={{ backgroundColor: COLORS.navy }}
+        >
+          <div className="px-3 py-3 mb-2 border-b border-slate-800 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-slate-400">Verified Merchant</p>
+              <p className="font-extrabold text-sm">Ada Fabrics</p>
+            </div>
+            <span
+              className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: '#1E3554', color: COLORS.mint }}
+            >
+              ✓ Live
+            </span>
+          </div>
+
+          <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition ${
+                    isActive
+                      ? 'text-white shadow-xs'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  }`}
+                  style={isActive ? { backgroundColor: COLORS.blue } : {}}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                  {item.id === 'payments' && attentionPayments.length > 0 && (
+                    <span className="ml-auto text-[11px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300">
+                      {attentionPayments.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Main Workspace */}
+        <div className="lg:col-span-9 space-y-6">
+          {/* Top Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: COLORS.navy }}>
+                Good afternoon, Ada
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Ada Fabrics • Settling to 9PSB / Sample Bank (ending 6789) • 1% flat fee
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => setActiveTab('invoices')}
+                className="px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-300 bg-white hover:bg-slate-50 transition"
+                style={{ color: COLORS.navy }}
+              >
+                Create invoice
+              </button>
+              <button
+                onClick={onOpenCreateLink}
+                className="px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-xs hover:opacity-95 transition inline-flex items-center gap-1.5"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create payment link</span>
+              </button>
+            </div>
+          </div>
+
+          {/* HOME TAB */}
+          {activeTab === 'home' && (
+            <>
+              {/* 3 Key Question Cards */}
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                  <p className="text-xs font-semibold text-slate-500">Received today</p>
+                  <p
+                    className="text-2xl sm:text-3xl font-extrabold tabular-nums mt-1.5"
+                    style={{ color: COLORS.navy }}
+                  >
+                    {formatNgn(receivedTodayTotal)}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {settledPayments.length + 2} payments settled
+                  </p>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                  <p className="text-xs font-semibold text-slate-500">On the way to your bank</p>
+                  <p
+                    className="text-2xl sm:text-3xl font-extrabold tabular-nums mt-1.5"
+                    style={{ color: COLORS.teal }}
+                  >
+                    {formatNgn(onTheWayTotal)}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">Expected within minutes</p>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                  <p className="text-xs font-semibold text-slate-500">Needs your attention</p>
+                  <p
+                    className="text-2xl sm:text-3xl font-extrabold tabular-nums mt-1.5"
+                    style={{ color: attentionPayments.length > 0 ? COLORS.amber : COLORS.navy }}
+                  >
+                    {attentionPayments.length}
+                  </p>
+                  <p className="text-xs font-semibold mt-1" style={{ color: COLORS.amber }}>
+                    {attentionPayments.length > 0
+                      ? `${attentionPayments[0].customer} (${
+                          attentionPayments[0].status === 'short'
+                            ? 'paid short'
+                            : attentionPayments[0].status.replace('_', ' ')
+                        })`
+                      : 'All clear — nothing pending'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Last 7 Days Bar Chart */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200">
+                <div className="flex items-center justify-between mb-5">
+                  <div>
+                    <h2 className="text-base font-extrabold" style={{ color: COLORS.navy }}>
+                      Last 7 days
+                    </h2>
+                    <p className="text-xs text-slate-500">Net Naira settled to your bank account</p>
+                  </div>
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800">
+                    Today: {formatNgn(receivedTodayTotal)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-2 sm:gap-4 items-end h-36 pt-4">
+                  {SEVEN_DAY_CHART.map((bar) => (
+                    <div key={bar.day} className="flex flex-col items-center gap-2 h-full justify-end">
+                      <div
+                        className="w-full max-w-[64px] rounded-xl transition-all hover:opacity-90 relative group"
+                        style={{
+                          height: `${bar.heightPct}%`,
+                          backgroundColor: bar.isToday ? COLORS.teal : COLORS.blue,
+                        }}
+                      >
+                        <span className="opacity-0 group-hover:opacity-100 transition absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap tabular-nums">
+                          {formatNgn(bar.isToday ? receivedTodayTotal : bar.amount)}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-xs ${
+                          bar.isToday ? 'font-extrabold text-slate-900' : 'font-medium text-slate-500'
+                        }`}
+                      >
+                        {bar.day}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Recent Payments Table */}
+              <PaymentsTableCard
+                payments={payments}
+                onSelectAuditPayment={onSelectAuditPayment}
+                onOpenBuyerCheckout={onOpenBuyerCheckout}
+              />
+            </>
+          )}
+
+          {/* PAYMENTS TAB */}
+          {activeTab === 'payments' && (
+            <PaymentsTableCard
+              title="All Payments (Click any row for full audit trail)"
+              payments={payments}
+              onSelectAuditPayment={onSelectAuditPayment}
+              onOpenBuyerCheckout={onOpenBuyerCheckout}
+            />
+          )}
+
+          {/* LINKS TAB */}
+          {activeTab === 'links' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+                    Payment Links
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Share in WhatsApp, Instagram DM, TikTok bio, or email. Works for 7 days.
+                  </p>
+                </div>
+                <button
+                  onClick={onOpenCreateLink}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white"
+                  style={{ backgroundColor: COLORS.blue }}
+                >
+                  + New link
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <div
+                    key={p.id}
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold text-sm" style={{ color: COLORS.navy }}>
+                          {p.item}
+                        </span>
+                        <span className="text-xs text-slate-400">• Order {p.id}</span>
+                      </div>
+                      <p className="text-xs font-mono text-slate-600 mt-0.5">{p.linkCode}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-extrabold text-sm tabular-nums">{formatNgn(p.amountNgn)}</span>
+                      <StatusBadge
+                        status={p.status}
+                        shortDiff={(p.usdtAmount - p.usdtReceived).toFixed(2)}
+                      />
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(`https://${p.linkCode}`);
+                          showToast(`Copied ${p.linkCode}`);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                      >
+                        Copy link
+                      </button>
+                      <button
+                        onClick={() => onOpenBuyerCheckout(p.id)}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-white"
+                        style={{ backgroundColor: COLORS.blue }}
+                      >
+                        Open checkout
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* INVOICES TAB */}
+          {activeTab === 'invoices' && (
+            <InvoicesView
+              invoices={invoices}
+              setInvoices={setInvoices}
+              onOpenCheckout={onOpenBuyerCheckout}
+              showToast={showToast}
+            />
+          )}
+
+          {/* PAYOUTS TAB */}
+          {activeTab === 'payouts' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+                    Bank Payouts (Instant Naira Settlement)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Settled automatically via 9PSB to <strong>ADA FABRICS (0123456789)</strong>
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-xs font-bold text-teal-900">
+                  <ShieldCheck className="w-4 h-4" style={{ color: COLORS.teal }} />
+                  Verified Business Bank Match
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500">
+                      <th className="py-3 font-semibold">Reference</th>
+                      <th className="py-3 font-semibold">Customer & Order</th>
+                      <th className="py-3 font-semibold">Gross</th>
+                      <th className="py-3 font-semibold">1% Fee</th>
+                      <th className="py-3 font-semibold">Bank Payout</th>
+                      <th className="py-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                    {settledPayments.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50/80">
+                        <td className="py-3.5 font-mono text-xs font-semibold">{p.reference}</td>
+                        <td className="py-3.5">
+                          <span className="font-bold">{p.customer}</span>{' '}
+                          <span className="text-xs text-slate-500">({p.id})</span>
+                        </td>
+                        <td className="py-3.5">{formatNgn(p.amountNgn)}</td>
+                        <td className="py-3.5 text-slate-500">-{formatNgn(p.feeNgn)}</td>
+                        <td className="py-3.5 font-extrabold" style={{ color: COLORS.navy }}>
+                          {formatNgn(p.netNgn)}
+                        </td>
+                        <td className="py-3.5">
+                          <StatusBadge status="paid_settled" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TEAM & SECURITY TABS */}
+          {(activeTab === 'team' || activeTab === 'security') && (
+            <TeamAndSecurityView showToast={showToast} />
+          )}
+
+          {/* DEVELOPERS TAB */}
+          {activeTab === 'developers' && <DeveloperToolsView showToast={showToast} />}
+
+          {/* HELP TAB */}
+          {activeTab === 'help' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+                Seller Safety & Support Guide
+              </h2>
+              <div className="grid sm:grid-cols-2 gap-4 text-sm">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <h3 className="font-bold mb-1">1. Never trust payment screenshots</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Only release goods when your KaysPay dashboard shows <strong>✓ Paid, in your bank</strong>. Green appears only after Quidax confirms real funds on-chain.
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <h3 className="font-bold mb-1">2. What happens on short or late payments?</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    If a buyer sends slightly less due to exchange withdrawal fees, we notify both sides immediately so they can top up the difference to the same address.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Reusable Payments Table Card
+function PaymentsTableCard({
+  title = 'Recent Payments',
+  payments,
+  onSelectAuditPayment,
+  onOpenBuyerCheckout,
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 className="text-base font-extrabold" style={{ color: COLORS.navy }}>
+          {title}
+        </h2>
+        <span className="text-xs text-slate-500">Click a row to inspect full settlement timeline</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 text-xs text-slate-500 bg-slate-50/50">
+              <th className="px-6 py-3 font-semibold">Customer</th>
+              <th className="px-4 py-3 font-semibold">For</th>
+              <th className="px-4 py-3 font-semibold">Amount</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-6 py-3 font-semibold text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {payments.map((p) => {
+              const shortDiff = (p.usdtAmount - p.usdtReceived).toFixed(2);
+              return (
+                <tr
+                  key={p.id}
+                  onClick={() => onSelectAuditPayment(p)}
+                  className="hover:bg-slate-50 cursor-pointer transition"
+                >
+                  <td className="px-6 py-4">
+                    <p className="font-bold" style={{ color: COLORS.navy }}>
+                      {p.customer}
+                    </p>
+                    <p className="text-xs text-slate-400">Order {p.id}</p>
+                  </td>
+                  <td className="px-4 py-4 text-slate-700">{p.item}</td>
+                  <td className="px-4 py-4 font-extrabold tabular-nums" style={{ color: COLORS.navy }}>
+                    {formatNgn(p.amountNgn)}
+                    <span className="block text-[11px] font-normal text-slate-400">
+                      {formatUsdt(p.usdtAmount)} {p.coin}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4">
+                    <StatusBadge status={p.status} shortDiff={shortDiff} />
+                  </td>
+                  <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        onClick={() => onOpenBuyerCheckout(p.id)}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Buyer view
+                      </button>
+                      <button
+                        onClick={() => onSelectAuditPayment(p)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+                        title="Inspect audit trail"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 4. INVOICES VIEW (Page 9 of Spec: Line items, 50% deposit & tracking)
+// ============================================================================
+function InvoicesView({ invoices, setInvoices, onOpenCheckout, showToast }) {
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [customerName, setCustomerName] = useState('Kofi');
+  const [customerEmail, setCustomerEmail] = useState('kofi@example.com');
+  const [dueDate, setDueDate] = useState('20 Dec 2026');
+  const [depositPct, setDepositPct] = useState(50);
+  const [items, setItems] = useState([
+    { name: 'Custom jacket', qty: 1, unitPrice: 60000 },
+    { name: 'Head wraps', qty: 4, unitPrice: 4600 },
+    { name: 'Delivery to Lagos', qty: 1, unitPrice: 6000 },
+  ]);
+
+  const totalAmount = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  const depositDue = Math.round((totalAmount * depositPct) / 100);
+  const balanceDue = totalAmount - depositDue;
+
+  const handleSendInvoice = (e) => {
+    e.preventDefault();
+    const newInv = {
+      id: `INV-00${43 + invoices.length}`,
+      customerName,
+      customerEmail,
+      customerLocation: 'International Client',
+      issuedDate: '11 Dec 2026',
+      dueDate,
+      depositPercent: depositPct,
+      status: 'sent',
+      openedAt: null,
+      depositPaidAt: null,
+      items,
+    };
+    setInvoices([newInv, ...invoices]);
+    setShowBuilder(false);
+    showToast(`Invoice ${newInv.id} sent to ${customerEmail}`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+            Invoices (Services, Exporters & Larger Orders)
+          </h2>
+          <p className="text-xs text-slate-500">
+            Itemized billing with due dates, 50% deposit splits, and live open/payment tracking.
+          </p>
+        </div>
+        <button
+          onClick={() => setShowBuilder(!showBuilder)}
+          className="px-4 py-2.5 rounded-xl text-sm font-bold text-white"
+          style={{ backgroundColor: COLORS.blue }}
+        >
+          {showBuilder ? 'Close builder' : '+ New invoice'}
+        </button>
+      </div>
+
+      {showBuilder && (
+        <form
+          onSubmit={handleSendInvoice}
+          className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs"
+        >
+          <h3 className="text-base font-extrabold" style={{ color: COLORS.navy }}>
+            New Invoice
+          </h3>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Customer</label>
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Customer Email</label>
+              <input
+                type="email"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Due date</label>
+              <input
+                type="text"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">Line Items</label>
+            {items.map((it, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  value={it.name}
+                  onChange={(e) => {
+                    const copy = [...items];
+                    copy[idx].name = e.target.value;
+                    setItems(copy);
+                  }}
+                  className="col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={it.qty}
+                  onChange={(e) => {
+                    const copy = [...items];
+                    copy[idx].qty = Number(e.target.value);
+                    setItems(copy);
+                  }}
+                  className="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums"
+                />
+                <input
+                  type="number"
+                  value={it.unitPrice}
+                  onChange={(e) => {
+                    const copy = [...items];
+                    copy[idx].unitPrice = Number(e.target.value);
+                    setItems(copy);
+                  }}
+                  className="col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-bold text-slate-700">Ask for a deposit:</label>
+              <select
+                value={depositPct}
+                onChange={(e) => setDepositPct(Number(e.target.value))}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+              >
+                <option value={50}>50% Deposit</option>
+                <option value={30}>30% Deposit</option>
+                <option value={100}>100% Full Payment</option>
+              </select>
+            </div>
+            <div className="text-right tabular-nums text-xs space-y-0.5">
+              <p>
+                Total: <strong>{formatNgn(totalAmount)}</strong>
+              </p>
+              <p style={{ color: COLORS.teal }}>
+                Deposit due now ({depositPct}%):{' '}
+                <strong>
+                  {formatNgn(depositDue)} ({(depositDue / FX_RATE).toFixed(2)} USDT)
+                </strong>
+              </p>
+              {balanceDue > 0 && <p className="text-slate-500">Balance on delivery: {formatNgn(balanceDue)}</p>}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl text-sm font-bold text-white"
+              style={{ backgroundColor: COLORS.blue }}
+            >
+              Send invoice
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Existing Invoices List */}
+      <div className="grid md:grid-cols-2 gap-6">
+        {invoices.map((inv) => {
+          const invTotal = inv.items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+          const depAmt = Math.round((invTotal * inv.depositPercent) / 100);
+          const balAmt = invTotal - depAmt;
+
+          return (
+            <div key={inv.id} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="text-xs font-mono font-bold text-slate-500">{inv.id}</span>
+                  <h3 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+                    Billed to {inv.customerName}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Issued {inv.issuedDate} • Due {inv.dueDate}
+                  </p>
+                </div>
+                {inv.status === 'balance_paid' ? (
+                  <span
+                    className="px-2.5 py-1 rounded-full text-xs font-extrabold"
+                    style={{ backgroundColor: COLORS.navy, color: COLORS.mint }}
+                  >
+                    ✓ Balance paid
+                  </span>
+                ) : inv.status === 'deposit_paid' ? (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-800">
+                    ✓ Deposit paid ({formatNgn(depAmt)})
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                    Sent
+                  </span>
+                )}
+              </div>
+
+              <div className="border-y border-slate-100 py-3 space-y-1.5 text-xs">
+                {inv.items.map((item, i) => (
+                  <div key={i} className="flex justify-between tabular-nums">
+                    <span className="text-slate-600">
+                      {item.name} × {item.qty}
+                    </span>
+                    <span className="font-semibold">{formatNgn(item.qty * item.unitPrice)}</span>
+                  </div>
+                ))}
+                <div className="pt-2 border-t border-slate-100 flex justify-between font-extrabold text-sm tabular-nums">
+                  <span>Total</span>
+                  <span>{formatNgn(invTotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 tabular-nums">
+                  <span>Deposit ({inv.depositPercent}%)</span>
+                  <span>{formatNgn(depAmt)}</span>
+                </div>
+                <div className="flex justify-between text-slate-500 tabular-nums">
+                  <span>Balance on delivery</span>
+                  <span>{formatNgn(balAmt)}</span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  onClick={() => showToast(`Balance payment link sent to ${inv.customerName}`)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-white"
+                  style={{ backgroundColor: COLORS.blue }}
+                >
+                  Send balance link
+                </button>
+                <button
+                  onClick={() => onOpenCheckout('5W1N')}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Preview buyer page
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. BUYER HOSTED CHECKOUT ('Buyer Checkout' - Mobile Framed, Zero-Account)
+// ============================================================================
+function BuyerCheckoutView({
+  order,
+  allPayments,
+  onSelectOrder,
+  onUpdateState,
+  onOpenReport,
+  onBackToSeller,
+  showToast,
+}) {
+  const [checkoutStep, setCheckoutStep] = useState(1); // 1: Review | 2: Pay | 3: Confirming | 4: Paid
+  const [selectedNetwork, setSelectedNetwork] = useState(order.network || 'TRC20');
+  const [selectedCoin, setSelectedCoin] = useState(order.coin || 'USDT');
+  const [secondsLeft, setSecondsLeft] = useState(28 * 60 + 41); // 28:41
+  const [lookupTxId, setLookupTxId] = useState('');
+
+  // Sync step automatically when Demo Simulator changes order.status
+  useEffect(() => {
+    if (order.status === 'paid_settled') {
+      setCheckoutStep(4);
+    } else if (order.status === 'seen') {
+      setCheckoutStep(3);
+    } else if (
+      order.status === 'short' ||
+      order.status === 'wrong_network' ||
+      order.status === 'expired'
+    ) {
+      setCheckoutStep(2);
+    } else {
+      setCheckoutStep(1);
+    }
+  }, [order.id, order.status]);
+
+  // Countdown tick
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+  const secs = String(secondsLeft % 60).padStart(2, '0');
+
+  const depositAddress =
+    selectedNetwork === 'TRC20'
+      ? 'TQ7smp9aDdReSs0nLy4mockup8xYz21Q'
+      : selectedNetwork === 'BEP20'
+      ? '0x74e19aDdReSs0nLy4mockup8f90c'
+      : '0x91b49aDdReSs0nLy4mockup8e41a';
+
+  const addrStart = depositAddress.slice(0, 6);
+  const addrEnd = depositAddress.slice(-6);
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+      {/* Top Order Switcher for Demo Testing */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="font-bold text-slate-600">Previewing Buyer Link:</span>
+          <select
+            value={order.id}
+            onChange={(e) => onSelectOrder(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 font-bold bg-slate-50"
+          >
+            {allPayments.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.linkCode} — {p.customer} ({formatNgn(p.amountNgn)})
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="text-xs text-slate-500">
+          No account, no app download. Same link resumes if phone dies or data drops.
+        </span>
+      </div>
+
+      {/* Centered Mobile Phone Frame */}
+      <div className="max-w-[420px] mx-auto bg-white rounded-[34px] border-[6px] border-[#14243A] shadow-2xl overflow-hidden">
+        {/* Phone Top Status Bar */}
+        <div className="px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-bold text-slate-500 bg-slate-50/70 border-b border-slate-100">
+          <span>pay.kayspay.com.ng</span>
+          <span className="inline-flex items-center gap-1 text-teal-700">
+            <Lock className="w-3 h-3" /> SSL Secured
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* EXCEPTION STATE 1: SHORT PAYMENT (Page 8 of Spec) */}
+          {order.status === 'short' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                <div className="flex items-center gap-2 font-extrabold text-sm" style={{ color: COLORS.amber }}>
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>! Almost done — {(order.usdtAmount - order.usdtReceived).toFixed(2)} {selectedCoin} still to pay</span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  We received <strong>{formatUsdt(order.usdtReceived)}</strong> of{' '}
+                  <strong>{formatUsdt(order.usdtAmount)} {selectedCoin}</strong>. Your money is safe. Send{' '}
+                  <strong>{(order.usdtAmount - order.usdtReceived).toFixed(2)} {selectedCoin}</strong> more to the same address and network ({selectedNetwork}).
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                <p className="font-mono break-all text-slate-800 font-semibold">{depositAddress}</p>
+                <p className="font-bold text-slate-600">
+                  Check: starts {addrStart}, ends {addrEnd}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(depositAddress);
+                  showToast('Copied address for remaining balance');
+                }}
+                className="w-full py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Copy address
+              </button>
+
+              <button
+                onClick={() => onUpdateState('paid_settled')}
+                className="w-full py-2.5 rounded-xl text-xs font-bold border border-teal-300 bg-teal-50 text-teal-900"
+              >
+                Simulate sending remaining {(order.usdtAmount - order.usdtReceived).toFixed(2)} {selectedCoin} →
+              </button>
+            </div>
+          )}
+
+          {/* EXCEPTION STATE 2: WRONG NETWORK (Page 8 of Spec) */}
+          {order.status === 'wrong_network' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 space-y-2">
+                <div className="flex items-center gap-2 font-extrabold text-sm" style={{ color: COLORS.red }}>
+                  <X className="w-4 h-4 stroke-[2.5]" />
+                  <span>X We need to check</span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  This arrived on a different network. We cannot confirm it automatically.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Received on</span>
+                  <span className="font-bold text-red-700">ERC20</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Expected</span>
+                  <span className="font-bold">TRC20</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Reference</span>
+                  <span className="font-mono font-bold">HLP-2291</span>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Our team will check whether it can be recovered. This can take several days and is not guaranteed.
+              </p>
+
+              <button
+                onClick={() => showToast('Support ticket HLP-2291 prioritized')}
+                className="w-full py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Ask for help (Ref: HLP-2291)
+              </button>
+            </div>
+          )}
+
+          {/* EXCEPTION STATE 3: TIMER ENDED / LATE PAYMENT (Page 8 of Spec) */}
+          {order.status === 'expired' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                <div className="flex items-center gap-2 font-extrabold text-sm" style={{ color: COLORS.amber }}>
+                  <Clock className="w-4 h-4" />
+                  <span>! Timer ended</span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  Already sent money? We can still find it. A late payment is changed at today&apos;s rate. We tell you and the seller before anything else happens.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Transaction ID, optional
+                </label>
+                <input
+                  type="text"
+                  placeholder="Paste hash here..."
+                  value={lookupTxId}
+                  onChange={(e) => setLookupTxId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono"
+                />
+              </div>
+
+              <button
+                onClick={() => showToast('Scanning blockchain for late transaction...')}
+                className="w-full py-3 rounded-xl text-sm font-bold border border-slate-300"
+                style={{ color: COLORS.navy }}
+              >
+                Check my payment
+              </button>
+
+              <button
+                onClick={() => {
+                  setSecondsLeft(30 * 60);
+                  onUpdateState('awaiting');
+                }}
+                className="w-full py-3 rounded-xl text-sm font-bold text-white"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                Get a new price
+              </button>
+            </div>
+          )}
+
+          {/* NORMAL FLOW STEPS 1–4 */}
+          {!['short', 'wrong_network', 'expired'].includes(order.status) && (
+            <>
+              {/* STEP 1: REVIEW */}
+              {checkoutStep === 1 && (
+                <div className="space-y-5">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm"
+                      style={{ backgroundColor: COLORS.navy, color: COLORS.mint }}
+                    >
+                      AF
+                    </div>
+                    <div>
+                      <h2 className="font-extrabold text-base" style={{ color: COLORS.navy }}>
+                        Ada Fabrics
+                      </h2>
+                      <p className="text-xs font-bold flex items-center gap-1" style={{ color: COLORS.teal }}>
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        <span>Verified business</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-slate-500">{order.item}</p>
+                    <p
+                      className="text-3xl font-extrabold tabular-nums mt-0.5"
+                      style={{ color: COLORS.navy }}
+                    >
+                      {formatNgn(order.amountNgn)}
+                    </p>
+                  </div>
+
+                  {/* Stablecoin & Network Selector */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                        Digital dollar
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['USDT', 'USDC'].map((c) => (
+                          <button
+                            key={c}
+                            onClick={() => setSelectedCoin(c)}
+                            className={`py-2 rounded-xl text-xs font-extrabold border transition ${
+                              selectedCoin === c
+                                ? 'border-[#2457A7] bg-blue-50/60 text-[#14243A]'
+                                : 'border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                        Network you will send on
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {['TRC20', 'BEP20', 'Polygon'].map((net) => (
+                          <button
+                            key={net}
+                            onClick={() => setSelectedNetwork(net)}
+                            className={`py-2 rounded-xl text-xs font-extrabold border transition ${
+                              selectedNetwork === net
+                                ? 'border-[#2457A7] bg-blue-50/60 text-[#14243A]'
+                                : 'border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {net}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Locked Quote Summary */}
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200/70 text-xs tabular-nums">
+                    <div className="px-4 py-2.5 flex justify-between">
+                      <span className="text-slate-500">You send</span>
+                      <span className="font-extrabold text-sm" style={{ color: COLORS.navy }}>
+                        {formatUsdt(order.usdtAmount)} {selectedCoin}
+                      </span>
+                    </div>
+                    <div className="px-4 py-2.5 flex justify-between">
+                      <span className="text-slate-500">Rate</span>
+                      <span className="font-bold">₦{FX_RATE.toLocaleString()}</span>
+                    </div>
+                    <div className="px-4 py-2.5 flex justify-between">
+                      <span className="text-slate-500">Price held</span>
+                      <span className="font-bold">30 minutes</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700 leading-relaxed">
+                    Your exchange may charge a sending fee. Make sure{' '}
+                    <strong>
+                      {formatUsdt(order.usdtAmount)} {selectedCoin}
+                    </strong>{' '}
+                    arrives.
+                  </div>
+
+                  <button
+                    onClick={() => setCheckoutStep(2)}
+                    className="w-full py-3.5 rounded-xl text-sm font-bold text-white shadow-xs hover:opacity-95 transition"
+                    style={{ backgroundColor: COLORS.blue }}
+                  >
+                    Show payment address
+                  </button>
+
+                  <div className="text-center">
+                    <button
+                      onClick={onOpenReport}
+                      className="text-xs font-bold hover:underline"
+                      style={{ color: COLORS.red }}
+                    >
+                      Report this seller
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: PAY (QR + Address + Start/End Anti-Spoof Check) */}
+              {checkoutStep === 2 && (
+                <div className="space-y-4 text-center">
+                  <div className="flex items-center justify-between text-left">
+                    <button
+                      onClick={() => setCheckoutStep(1)}
+                      className="text-xs font-bold text-slate-500 hover:text-slate-800"
+                    >
+                      ← Change network
+                    </button>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-100">
+                      {selectedNetwork}
+                    </span>
+                  </div>
+
+                  <h2 className="text-xl font-extrabold tabular-nums" style={{ color: COLORS.navy }}>
+                    Send {formatUsdt(order.usdtAmount)} {selectedCoin}
+                  </h2>
+
+                  <div className="flex justify-center">
+                    <MockQrCode value={depositAddress} size={160} />
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-1.5">
+                    <p className="font-mono text-xs break-all font-semibold text-slate-800">
+                      {depositAddress}
+                    </p>
+                    <p className="text-xs font-extrabold" style={{ color: COLORS.navy }}>
+                      Check: starts {addrStart}, ends {addrEnd}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      onClick={() => {
+                        navigator.clipboard?.writeText(depositAddress);
+                        showToast('Wallet address copied');
+                      }}
+                      className="w-full py-3 rounded-xl text-sm font-bold text-white"
+                      style={{ backgroundColor: COLORS.blue }}
+                    >
+                      Copy address
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard?.writeText(formatUsdt(order.usdtAmount));
+                        showToast(`Copied ${formatUsdt(order.usdtAmount)} ${selectedCoin}`);
+                      }}
+                      className="w-full py-2.5 rounded-xl text-sm font-bold border border-slate-300 bg-white"
+                      style={{ color: COLORS.navy }}
+                    >
+                      Copy {formatUsdt(order.usdtAmount)} {selectedCoin}
+                    </button>
+                  </div>
+
+                  <div
+                    className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-left"
+                    style={{ color: COLORS.amber }}
+                  >
+                    Send only {selectedCoin} on {selectedNetwork}. Anything else may be lost.
+                  </div>
+
+                  <div className="pt-1">
+                    <p className="text-xs font-extrabold tabular-nums" style={{ color: COLORS.navy }}>
+                      Waiting for payment, {mins}:{secs}
+                    </p>
+                    <p className="text-[11px] text-slate-500">You can close this page</p>
+                  </div>
+
+                  {/* Quick Demo Action inside Buyer Phone */}
+                  <button
+                    onClick={() => onUpdateState('seen')}
+                    className="w-full py-2 rounded-xl text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200 hover:bg-teal-100 transition"
+                  >
+                    Demo: I have sent the {selectedCoin} →
+                  </button>
+                </div>
+              )}
+
+              {/* STEP 3: CONFIRMING */}
+              {checkoutStep === 3 && (
+                <div className="space-y-6 py-4">
+                  <div className="text-center space-y-1.5">
+                    <div className="w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center mx-auto text-2xl">
+                      ⏳
+                    </div>
+                    <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+                      Payment seen
+                    </h2>
+                    <p className="text-xs text-slate-500">Waiting for the network (Quidax verification)</p>
+                  </div>
+
+                  <div className="space-y-4 pl-2">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0"
+                        style={{ backgroundColor: COLORS.teal }}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">Sent by you</p>
+                        <p className="text-xs text-slate-500 tabular-nums">
+                          {formatUsdt(order.usdtAmount)} {selectedCoin}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0 animate-pulse"
+                        style={{ backgroundColor: COLORS.blue }}
+                      >
+                        <div className="w-2 h-2 rounded-full bg-white" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">Being confirmed</p>
+                        <p className="text-xs text-slate-500">Usually a few minutes • Never shows paid early</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3 opacity-45">
+                      <div className="w-6 h-6 rounded-full border-2 border-slate-300 shrink-0" />
+                      <div>
+                        <p className="text-sm font-bold">Seller is told</p>
+                        <p className="text-xs text-slate-500">Ada Fabrics gets instant confirmation</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-center">
+                    You can close this page. We will email you when it is done.
+                  </div>
+
+                  <button
+                    onClick={() => onUpdateState('paid_settled')}
+                    className="w-full py-2.5 rounded-xl text-xs font-extrabold text-[#14243A]"
+                    style={{ backgroundColor: COLORS.mint }}
+                  >
+                    Demo: Complete Quidax Confirmation →
+                  </button>
+                </div>
+              )}
+
+              {/* STEP 4: PAID (Mint #63E6BE Reserved Strictly for Settled Money) */}
+              {checkoutStep === 4 && (
+                <div className="space-y-5 py-3 text-center">
+                  <div
+                    className="w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-sm"
+                    style={{ backgroundColor: COLORS.mint }}
+                  >
+                    <Check className="w-8 h-8 stroke-[3]" style={{ color: COLORS.navy }} />
+                  </div>
+
+                  <div>
+                    <h2 className="text-2xl font-extrabold" style={{ color: COLORS.navy }}>
+                      Paid
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">Ada Fabrics has been told.</p>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs text-left tabular-nums">
+                    <div className="px-4 py-3 flex justify-between">
+                      <span className="text-slate-500">Amount</span>
+                      <span className="font-extrabold">
+                        {formatUsdt(order.usdtAmount)} {selectedCoin}
+                      </span>
+                    </div>
+                    <div className="px-4 py-3 flex justify-between">
+                      <span className="text-slate-500">Worth</span>
+                      <span className="font-extrabold">{formatNgn(order.amountNgn)}</span>
+                    </div>
+                    <div className="px-4 py-3 flex justify-between">
+                      <span className="text-slate-500">Order</span>
+                      <span className="font-extrabold">{order.id}</span>
+                    </div>
+                    <div className="px-4 py-3 flex justify-between">
+                      <span className="text-slate-500">Date</span>
+                      <span className="font-bold">10 Dec, 14:07</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <button
+                      onClick={() => showToast(`Receipt for Order ${order.id} emailed!`)}
+                      className="w-full py-3 rounded-xl text-sm font-bold border border-slate-300 bg-white"
+                      style={{ color: COLORS.navy }}
+                    >
+                      Email my receipt
+                    </button>
+                    <button
+                      onClick={onBackToSeller}
+                      className="w-full py-3 rounded-xl text-sm font-bold text-white"
+                      style={{ backgroundColor: COLORS.blue }}
+                    >
+                      Back to the chat
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 6. SALES STAFF VIEW (Page 12 of Spec: Balances & amounts hidden from staff)
+// ============================================================================
+function SalesStaffView({ payments, onMarkDelivered }) {
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wider" style={{ color: COLORS.teal }}>
+            Sales Staff & Rider Mode (RBAC Least Access)
+          </span>
+          <h1 className="text-2xl font-extrabold mt-1" style={{ color: COLORS.navy }}>
+            Shop Floor Delivery Verification
+          </h1>
+          <p className="text-xs text-slate-600 mt-1">
+            Staff can confirm a sale is paid and safe to deliver without seeing company revenue or Naira balances.
+          </p>
+        </div>
+        <div className="px-3.5 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">
+          Logged in as: Chidi (Sales Staff)
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-6">
+        {payments.map((p) => {
+          const isSafeToDeliver = p.status === 'paid_settled';
+          return (
+            <div
+              key={p.id}
+              className="bg-white rounded-3xl border-2 border-slate-200 p-6 space-y-5 shadow-xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500">Order {p.id}</span>
+                {p.delivered && (
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                    ✓ Delivered
+                  </span>
+                )}
+              </div>
+
+              <div className="text-center py-2 space-y-2">
+                {isSafeToDeliver ? (
+                  <>
+                    <div
+                      className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+                      style={{ backgroundColor: COLORS.mint }}
+                    >
+                      <Check className="w-8 h-8 stroke-[3]" style={{ color: COLORS.navy }} />
+                    </div>
+                    <h2 className="text-2xl font-extrabold" style={{ color: COLORS.navy }}>
+                      Paid
+                    </h2>
+                    <p className="text-sm font-bold" style={{ color: COLORS.teal }}>
+                      ✓ Safe to deliver
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center mx-auto">
+                      <AlertTriangle className="w-8 h-8" style={{ color: COLORS.amber }} />
+                    </div>
+                    <h2 className="text-xl font-extrabold" style={{ color: COLORS.amber }}>
+                      Not yet paid
+                    </h2>
+                    <p className="text-sm font-bold" style={{ color: COLORS.red }}>
+                      ! Do not release goods
+                    </p>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Customer</span>
+                  <span className="font-bold">{p.customer}</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Item</span>
+                  <span className="font-bold">{p.item}</span>
+                </div>
+                <div className="px-4 py-2.5 flex justify-between">
+                  <span className="text-slate-500">Address</span>
+                  <span className="font-bold">{p.deliveryAddress}</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs font-semibold text-slate-600">
+                🔒 Balances and amounts are hidden from staff.
+              </div>
+
+              <button
+                disabled={!isSafeToDeliver || p.delivered}
+                onClick={() => onMarkDelivered(p.id)}
+                className={`w-full py-3 rounded-xl text-sm font-bold text-white transition ${
+                  !isSafeToDeliver || p.delivered ? 'opacity-40 cursor-not-allowed' : 'hover:opacity-95'
+                }`}
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                {p.delivered ? 'Already marked delivered' : 'Mark as delivered'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. TEAM & SECURITY SETTINGS VIEW (Page 12 of Spec)
+// ============================================================================
+function TeamAndSecurityView({ showToast }) {
+  const [bankHoldDismissed, setBankHoldDismissed] = useState(false);
+  const [staffName, setStaffName] = useState('');
+  const [staffRole, setStaffRole] = useState('Sales');
+
+  return (
+    <div className="space-y-6">
+      {/* 24-Hour Payout Hold Security Alert */}
+      {!bankHoldDismissed && (
+        <div className="bg-white rounded-2xl border-2 border-amber-300 p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2 font-extrabold text-base" style={{ color: COLORS.amber }}>
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span>Security alert: Your bank account was changed. Payouts are held for 24 hours.</span>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <span className="text-slate-500 block">When</span>
+              <strong>10 Dec, 16:20</strong>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Device</span>
+              <strong>Android, Abuja</strong>
+            </div>
+            <div>
+              <span className="text-slate-500 block">New account</span>
+              <strong>Ending 2231</strong>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => showToast('Account frozen & other devices signed out immediately!')}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-white"
+              style={{ backgroundColor: COLORS.red }}
+            >
+              This was not me (Lock account)
+            </button>
+            <button
+              onClick={() => {
+                setBankHoldDismissed(true);
+                showToast('Confirmed. 24-hour standard security hold remains active until 16:20 tomorrow.');
+              }}
+              className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300"
+              style={{ color: COLORS.navy }}
+            >
+              It was me
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Role-Based Access Control */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <h2 className="text-base font-extrabold" style={{ color: COLORS.navy }}>
+            Add a team member (Least access by default)
+          </h2>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Staff Name</label>
+            <input
+              type="text"
+              placeholder="e.g. Chidi"
+              value={staffName}
+              onChange={(e) => setStaffName(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+          <div className="space-y-2 text-xs">
+            <p className="font-bold text-slate-700">What can they do?</p>
+            {[
+              { role: 'Sales', desc: 'See Paid only (balances hidden)' },
+              { role: 'Finance', desc: 'View payments, invoices and payouts' },
+              { role: 'Developer', desc: 'API keys, webhooks and test mode' },
+            ].map((r) => (
+              <label
+                key={r.role}
+                className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer ${
+                  staffRole === r.role ? 'border-[#2457A7] bg-blue-50/40' : 'border-slate-200'
+                }`}
+              >
+                <div>
+                  <p className="font-bold text-slate-900">{r.role}</p>
+                  <p className="text-slate-500">{r.desc}</p>
+                </div>
+                <input
+                  type="radio"
+                  name="role"
+                  checked={staffRole === r.role}
+                  onChange={() => setStaffRole(r.role)}
+                />
+              </label>
+            ))}
+          </div>
+          <button
+            onClick={() => {
+              showToast(`Invite sent to ${staffName || 'team member'} (${staffRole} role)`);
+              setStaffName('');
+            }}
+            className="w-full py-2.5 rounded-xl text-sm font-bold text-white"
+            style={{ backgroundColor: COLORS.blue }}
+          >
+            Send invite
+          </button>
+        </div>
+
+        {/* Account Security Controls */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <h2 className="text-base font-extrabold" style={{ color: COLORS.navy }}>
+            Payout Protection & Security Settings
+          </h2>
+          <div className="divide-y divide-slate-100 text-sm">
+            <div className="py-3 flex items-center justify-between">
+              <span className="font-semibold">Two step sign in</span>
+              <span className="text-xs font-bold" style={{ color: COLORS.teal }}>
+                ✓ On (Authenticator)
+              </span>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <span className="font-semibold">Bank account edit lock</span>
+              <span className="text-xs font-bold text-slate-700">24 hours hold</span>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <span className="font-semibold">Large payouts (&gt;₦2M)</span>
+              <span className="text-xs font-bold text-slate-700">Need 2 people</span>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <span className="font-semibold">Signed in devices</span>
+              <span className="text-xs font-bold text-slate-700">2 active</span>
+            </div>
+          </div>
+          <button
+            onClick={() => showToast('All other sessions signed out')}
+            className="w-full py-2.5 rounded-xl text-xs font-bold border border-slate-300 hover:bg-slate-50"
+            style={{ color: COLORS.navy }}
+          >
+            Sign out other devices
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. PUBLIC LINK CHECKER & SELLER REPORT ('Check a Link' - Page 13 of Spec)
+// ============================================================================
+function CheckLinkAndReportView({ payments, onOpenReport, showToast }) {
+  const [inputUrl, setInputUrl] = useState('pay.kayspay.com.ng/ada/7K2Q');
+  const [checkedResult, setCheckedResult] = useState({
+    valid: true,
+    merchant: 'Ada Fabrics',
+    amount: '₦50,000',
+  });
+
+  const handleCheck = (e) => {
+    e.preventDefault();
+    const cleaned = inputUrl.trim().toLowerCase().replace(/^https?:\/\//, '');
+    if (cleaned.startsWith('pay.kayspay.com.ng/')) {
+      const code = cleaned.split('/').pop()?.toUpperCase();
+      const match = payments.find((p) => p.id === code);
+      setCheckedResult({
+        valid: true,
+        merchant: 'Ada Fabrics',
+        amount: match ? formatNgn(match.amountNgn) : '₦50,000',
+      });
+    } else {
+      setCheckedResult({ valid: false });
+    }
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-5">
+        <div>
+          <span className="text-xs font-mono font-bold text-slate-500">pay.kayspay.com.ng/check</span>
+          <h1 className="text-2xl font-extrabold mt-1" style={{ color: COLORS.navy }}>
+            Is this link real?
+          </h1>
+          <p className="text-xs text-slate-600 mt-1">
+            Anyone can paste a payment link here before sending USDT or USDC to verify it belongs to a verified KaysPay business.
+          </p>
+        </div>
+
+        <form onSubmit={handleCheck} className="space-y-3">
+          <label className="block text-xs font-bold text-slate-700">Paste the link</label>
+          <input
+            type="text"
+            value={inputUrl}
+            onChange={(e) => setInputUrl(e.target.value)}
+            placeholder="pay.kayspay.com.ng/ada/7K2Q"
+            className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-mono font-semibold"
+          />
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setInputUrl('pay.kayspay.com.ng/ada/7K2Q')}
+              className="text-blue-700 underline"
+            >
+              Test genuine link
+            </button>
+            <span className="text-slate-300">•</span>
+            <button
+              type="button"
+              onClick={() => setInputUrl('kayspay-promo-ng.xyz/ada/7K2Q')}
+              className="text-red-700 underline"
+            >
+              Test fake phishing link
+            </button>
+          </div>
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-xl text-sm font-bold text-white"
+            style={{ backgroundColor: COLORS.blue }}
+          >
+            Check link
+          </button>
+        </form>
+
+        {checkedResult && (
+          <div
+            className={`p-4 rounded-2xl border text-sm font-bold ${
+              checkedResult.valid
+                ? 'bg-teal-50 border-teal-200 text-teal-950'
+                : 'bg-red-50 border-red-200 text-red-900'
+            }`}
+          >
+            {checkedResult.valid ? (
+              <p>
+                ✓ Real. {checkedResult.merchant}, verified business, {checkedResult.amount}.
+              </p>
+            ) : (
+              <p>X Not ours. Anything not on pay.kayspay.com.ng is not ours.</p>
+            )}
+          </div>
+        )}
+
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+          <span className="text-slate-500">Paid a seller and having an issue?</span>
+          <button
+            onClick={onOpenReport}
+            className="font-bold hover:underline"
+            style={{ color: COLORS.red }}
+          >
+            Report this seller →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 9. DEVELOPER TOOLS & WEBSITE CHECKOUT BUTTON SANDBOX (Page 14 of Spec)
+// ============================================================================
+function DeveloperToolsView({ showToast }) {
+  const [testMode, setTestMode] = useState(true);
+  const [revealKey, setRevealKey] = useState(false);
+  const [websitePayMethod, setWebsitePayMethod] = useState('usdt');
+
+  const secretKey = testMode
+    ? 'sk_test_kayspay_99482a7c1f03b8d2'
+    : 'sk_live_kayspay_77109e4b2c88a1f5';
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+            Developer Tools — For businesses with their own website
+          </h2>
+          <p className="text-xs text-slate-500">
+            One API request creates a payment page. An HMAC-signed webhook tells your server when to ship.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-slate-600">Test mode</span>
+          <button
+            onClick={() => {
+              setTestMode(!testMode);
+              showToast(`Switched to ${!testMode ? 'Test Mode' : 'Live Mode'}`);
+            }}
+            className={`w-12 h-6 rounded-full p-1 transition ${
+              testMode ? 'bg-teal-600' : 'bg-slate-300'
+            }`}
+          >
+            <div
+              className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                testMode ? 'translate-x-6' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* API Keys & Webhooks */}
+      <div className="grid lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 bg-[#14243A] text-slate-100 rounded-2xl p-6 space-y-4 font-mono text-xs overflow-x-auto">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <span className="font-bold text-white">POST /v1/payment-sessions</span>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText('POST https://api.kayspay.com.ng/v1/payment-sessions');
+                showToast('Copied API snippet');
+              }}
+              className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 hover:bg-slate-700"
+            >
+              Copy cURL
+            </button>
+          </div>
+          <pre className="leading-relaxed text-slate-300">{`Authorization: Bearer ${revealKey ? secretKey : 'sk_test_••••••••••••••••'}
+Idempotency-Key: order-1042
+
+{
+  "amount": 50000,
+  "currency": "NGN",
+  "reference": "ORDER-1042",
+  "return_url": "https://shop.example/thanks"
+}`}</pre>
+
+          <div className="pt-3 border-t border-slate-800">
+            <p className="text-[11px] font-bold mb-1" style={{ color: COLORS.mint }}>
+              Response (201 Created)
+            </p>
+            <pre className="text-slate-300">{`{
+  "id": "ps_sample_1042",
+  "checkout_url": "https://pay.kayspay.com.ng/s/ps_sample_1042"
+}`}</pre>
+          </div>
+
+          <div className="pt-3 border-t border-slate-800">
+            <p className="text-[11px] font-bold mb-1 text-amber-300">
+              Signed webhook to your server (X-KaysPay-Signature)
+            </p>
+            <pre className="text-slate-300">{`{
+  "event": "payment.succeeded",
+  "reference": "ORDER-1042",
+  "settled_ngn": 49500
+}`}</pre>
+          </div>
+        </div>
+
+        {/* Seller's Own Website Checkout Preview */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700">Secret API Key</span>
+              <button
+                onClick={() => setRevealKey(!revealKey)}
+                className="text-xs font-bold text-blue-700 inline-flex items-center gap-1"
+              >
+                {revealKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{revealKey ? 'Hide' : 'Show once'}</span>
+              </button>
+            </div>
+            <p className="font-mono text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              {revealKey ? secretKey : 'sk_test_kayspay_••••••••••••••••'}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Seller&apos;s Own Website Checkout Preview
+              </span>
+              <h3 className="text-2xl font-extrabold tabular-nums mt-1" style={{ color: COLORS.navy }}>
+                ₦50,000
+              </h3>
+              <p className="text-xs text-slate-500">Choose how to pay (WooCommerce / API)</p>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                onClick={() => setWebsitePayMethod('bank')}
+                className={`w-full py-3 px-4 rounded-xl border text-sm font-bold text-left flex items-center justify-between ${
+                  websitePayMethod === 'bank' ? 'border-slate-900 bg-slate-50' : 'border-slate-200'
+                }`}
+              >
+                <span>Bank transfer</span>
+                <span className="text-xs text-slate-400">Seller&apos;s own rail</span>
+              </button>
+              <button
+                onClick={() => setWebsitePayMethod('card')}
+                className={`w-full py-3 px-4 rounded-xl border text-sm font-bold text-left flex items-center justify-between ${
+                  websitePayMethod === 'card' ? 'border-slate-900 bg-slate-50' : 'border-slate-200'
+                }`}
+              >
+                <span>Card</span>
+                <span className="text-xs text-slate-400">Seller&apos;s own rail</span>
+              </button>
+              <button
+                onClick={() => {
+                  setWebsitePayMethod('usdt');
+                  showToast('Launching KaysPay USDT/USDC Hosted Modal...');
+                }}
+                className="w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white flex items-center justify-between shadow-xs"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                <span>Pay with USDT / USDC</span>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-white/15">KaysPay</span>
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl">
+              The seller&apos;s own checkout stays theirs. We simply add one button.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODALS & DRAWERS
+// ============================================================================
+
+// <20 Seconds Payment Link Generator Modal (Page 6 of Spec)
+function CreatePaymentLinkModal({
+  createdLink,
+  onClose,
+  onCreate,
+  onOpenWhatsApp,
+  onOpenCheckout,
+  showToast,
+}) {
+  const [amountNgn, setAmountNgn] = useState('50000');
+  const [item, setItem] = useState('2 Ankara gowns');
+  const [customer, setCustomer] = useState('Grace');
+  const [linkType, setLinkType] = useState('Full payment');
+
+  const numericAmt = Math.max(0, Number(amountNgn) || 0);
+  const netReceive = Math.round(numericAmt * 0.99);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-extrabold" style={{ color: COLORS.navy }}>
+            {createdLink ? 'Your link is ready' : 'New payment link'}
+          </h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {!createdLink ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onCreate({ amountNgn, item, customer, linkType });
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Amount in naira</label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xl font-extrabold text-slate-400">
+                  ₦
+                </span>
+                <input
+                  type="number"
+                  required
+                  min={1000}
+                  value={amountNgn}
+                  onChange={(e) => setAmountNgn(e.target.value)}
+                  className="w-full pl-9 pr-4 py-3 rounded-2xl border-2 border-[#2457A7] text-2xl font-extrabold tabular-nums focus:outline-none"
+                  style={{ color: COLORS.navy }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">What is it for?</label>
+              <input
+                type="text"
+                required
+                value={item}
+                onChange={(e) => setItem(e.target.value)}
+                placeholder="e.g. 2 Ankara gowns"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  Customer name, optional
+                </label>
+                <input
+                  type="text"
+                  value={customer}
+                  onChange={(e) => setCustomer(e.target.value)}
+                  placeholder="e.g. Grace"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Link type</label>
+                <select
+                  value={linkType}
+                  onChange={(e) => setLinkType(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                >
+                  <option>Full payment</option>
+                  <option>Deposit</option>
+                  <option>Balance</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-xs font-bold text-teal-900 tabular-nums">
+              You receive about {formatNgn(netReceive)} after the 1% fee (~{(numericAmt / FX_RATE).toFixed(2)} USDT).
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3.5 rounded-xl text-sm font-bold text-white shadow-xs hover:opacity-95"
+              style={{ backgroundColor: COLORS.blue }}
+            >
+              Create link
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+              <p className="text-2xl font-extrabold tabular-nums" style={{ color: COLORS.navy }}>
+                {formatNgn(createdLink.amountNgn)}
+              </p>
+              <p className="text-xs text-slate-600">{createdLink.item}</p>
+              <p className="text-xs font-mono font-bold pt-1" style={{ color: COLORS.blue }}>
+                {createdLink.linkCode}
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                onClick={onOpenWhatsApp}
+                className="w-full py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2"
+                style={{ backgroundColor: '#15803D' }}
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share on WhatsApp (Preview chat)</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(`https://${createdLink.linkCode}`);
+                  showToast(`Copied https://${createdLink.linkCode}`);
+                }}
+                className="w-full py-3 rounded-xl text-sm font-bold border border-slate-300 bg-white flex items-center justify-center gap-2"
+                style={{ color: COLORS.navy }}
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copy link</span>
+              </button>
+
+              <button
+                onClick={() => onOpenCheckout(createdLink.id)}
+                className="w-full py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2"
+                style={{ backgroundColor: COLORS.blue }}
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Open Buyer Checkout</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-500 text-center">
+              Works for 7 days. The USDT price is set when your customer opens it.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Simulated WhatsApp Chat Share Preview (Page 6 of Spec)
+function WhatsAppShareModal({ order, onClose, onOpenLink }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-[#ECE5DD] rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-300">
+        <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-teal-200 text-[#075E54] font-extrabold text-xs flex items-center justify-center">
+              {order.customer.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-sm font-bold leading-tight">{order.customer}</p>
+              <p className="text-[10px] text-teal-100">online</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-white/80 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3 text-xs">
+          <div className="bg-white rounded-2xl rounded-tl-none p-3 max-w-[80%] shadow-2xs">
+            <p className="text-slate-800">How do I pay from the UK?</p>
+          </div>
+
+          <div className="bg-[#DCF8C6] rounded-2xl rounded-tr-none p-3 ml-auto max-w-[88%] shadow-2xs space-y-2">
+            <div className="rounded-xl p-3 text-white" style={{ backgroundColor: COLORS.navy }}>
+              <p className="text-lg font-extrabold tabular-nums">{formatNgn(order.amountNgn)}</p>
+              <p className="text-[11px] text-slate-300">Ada Fabrics, verified</p>
+            </div>
+            <p className="text-slate-800">
+              Pay for your order here:{' '}
+              <button
+                onClick={() => onOpenLink(order.id)}
+                className="underline font-bold text-blue-700 break-all text-left"
+              >
+                {order.linkCode}
+              </button>
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl rounded-tl-none p-3 max-w-[70%] shadow-2xs">
+            <p className="text-slate-800">Opening it now.</p>
+          </div>
+        </div>
+
+        <div className="p-3 bg-white border-t border-slate-200 flex justify-end">
+          <button
+            onClick={() => onOpenLink(order.id)}
+            className="w-full py-2.5 rounded-xl text-xs font-bold text-white"
+            style={{ backgroundColor: COLORS.blue }}
+          >
+            Tap link as {order.customer} →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// One Payment, Fully Explained — Audit Drawer (Page 11 of Spec)
+function PaymentAuditDrawer({ payment, onClose, onOpenCheckout, showToast }) {
+  const timeline = [
+    { label: 'Link created', time: payment.createdAt, done: true },
+    { label: 'Opened by buyer', time: payment.openedAt || 'Pending', done: Boolean(payment.openedAt) },
+    { label: 'Money seen on the network', time: payment.seenAt || 'Pending', done: Boolean(payment.seenAt) },
+    { label: 'Confirmed by Quidax', time: payment.confirmedAt || 'Pending', done: Boolean(payment.confirmedAt) },
+    { label: 'Changed to naira', time: payment.convertedAt || 'Pending', done: Boolean(payment.convertedAt) },
+    { label: 'Paid into your bank', time: payment.paidAt || 'Pending', done: Boolean(payment.paidAt) },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex justify-end">
+      <div className="bg-white w-full max-w-md h-full overflow-y-auto p-6 shadow-2xl space-y-6">
+        <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+          <div>
+            <p className="text-xs font-bold text-slate-500">
+              Order {payment.id}, {payment.customer}
+            </p>
+            <h2 className="text-xl font-extrabold mt-0.5" style={{ color: COLORS.navy }}>
+              {payment.item}
+            </h2>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <div>
+            <StatusBadge
+              status={payment.status}
+              shortDiff={(payment.usdtAmount - payment.usdtReceived).toFixed(2)}
+            />
+            <p className="text-3xl font-extrabold tabular-nums mt-2" style={{ color: COLORS.navy }}>
+              {formatNgn(payment.netNgn)}
+            </p>
+          </div>
+        </div>
+
+        {/* Full Audit Timeline */}
+        <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            Settlement Audit Trail
+          </p>
+          {timeline.map((step, idx) => (
+            <div key={idx} className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: step.done ? COLORS.teal : '#CBD5E1' }}
+                />
+                <span className={step.done ? 'font-bold text-slate-900' : 'text-slate-400'}>
+                  {step.label}
+                </span>
+              </div>
+              <span className="font-mono text-slate-500">{step.time}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Complete Breakdown */}
+        <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs tabular-nums">
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Order amount</span>
+            <span className="font-bold">{formatNgn(payment.amountNgn)}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Buyer sent</span>
+            <span className="font-bold">
+              {formatUsdt(payment.usdtReceived || payment.usdtAmount)} {payment.coin}
+            </span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Network</span>
+            <span className="font-bold">{payment.network}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Rate</span>
+            <span className="font-bold">₦{FX_RATE.toLocaleString()}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Our fee, 1%</span>
+            <span className="font-bold">{formatNgn(payment.feeNgn)}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">You received</span>
+            <span className="font-extrabold text-sm" style={{ color: COLORS.navy }}>
+              {formatNgn(payment.netNgn)}
+            </span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Bank</span>
+            <span className="font-bold">{payment.bankName}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Transaction ID</span>
+            <span className="font-mono font-bold">{payment.txHash}</span>
+          </div>
+          <div className="px-4 py-3 flex justify-between">
+            <span className="text-slate-500">Reference</span>
+            <span className="font-mono font-bold">{payment.reference}</span>
+          </div>
+        </div>
+
+        <div className="flex gap-2.5">
+          <button
+            onClick={() => showToast(`Downloaded bank settlement receipt (${payment.reference}.pdf)`)}
+            className="flex-1 py-3 rounded-xl text-xs font-bold text-white"
+            style={{ backgroundColor: COLORS.blue }}
+          >
+            Download receipt
+          </button>
+          <button
+            onClick={() => onOpenCheckout(payment.id)}
+            className="px-4 py-3 rounded-xl text-xs font-bold border border-slate-300"
+            style={{ color: COLORS.navy }}
+          >
+            Buyer view
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Report This Seller Modal (Page 13 of Spec)
+function ReportSellerModal({ defaultOrderId, onClose, onSubmit }) {
+  const [reason, setReason] = useState('I paid, nothing arrived');
+  const [orderNum, setOrderNum] = useState(defaultOrderId || '7K2Q');
+  const [details, setDetails] = useState('Seller stopped replying');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold" style={{ color: COLORS.navy }}>
+            Report this seller
+          </h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit(orderNum);
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">What happened?</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+            >
+              <option>I paid, nothing arrived</option>
+              <option>Wrong item delivered</option>
+              <option>Seller asked for extra fees off-platform</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Order number</label>
+            <input
+              type="text"
+              value={orderNum}
+              onChange={(e) => setOrderNum(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Tell us more</label>
+            <textarea
+              rows={2}
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+            We may hold the seller&apos;s payouts while we check. USDT/USDC payments cannot be reversed like a card.
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-xl text-sm font-bold text-white"
+            style={{ backgroundColor: COLORS.blue }}
+          >
+            Send report
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
